@@ -846,6 +846,9 @@
 #define IDS_STRING7110                  7110
 #define IDS_STRING7111                  7111
 
+#define IDS_CP_VIEW                     3700
+#define IDS_CP_VIEW_TIP                 3701
+
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
