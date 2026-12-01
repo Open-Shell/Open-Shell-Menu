@@ -14,6 +14,8 @@
 #include <shdispid.h>
 
 
+class CBandWindow;
+
 // CExplorerBHO
 
 class ATL_NO_VTABLE CExplorerBHO :
@@ -57,6 +59,7 @@ public:
 
 	BEGIN_SINK_MAP( CExplorerBHO )
 		SINK_ENTRY_EX(1, DIID_DWebBrowserEvents2, DISPID_DOCUMENTCOMPLETE, OnDocumentComplete)
+		SINK_ENTRY_EX(1, DIID_DWebBrowserEvents2, DISPID_COMMANDSTATECHANGE, OnCommandStateChange)
 		SINK_ENTRY_EX(1, DIID_DWebBrowserEvents2, DISPID_ONQUIT, OnQuit)
 		SINK_ENTRY_EX(2, DIID_DShellFolderViewEvents, DISPID_SELECTIONCHANGED, OnSelChanged)
 	END_SINK_MAP()
@@ -107,6 +110,7 @@ public:
 
 	// DWebBrowserEvents2
 	STDMETHOD(OnDocumentComplete)( IDispatch *pDisp, VARIANT *URL );
+	STDMETHOD(OnCommandStateChange)( long Command, VARIANT_BOOL Enable );
 	STDMETHOD(OnQuit)( void );
 
 	// DShellFolderViewEvents
@@ -130,6 +134,15 @@ private:
 	CComPtr<IInternetZoneManager> m_pZoneManager;
 	CComPtr<IInternetSecurityManager> m_pSecurityManager;
 	std::map<unsigned int,HICON> m_ZoneIconCache;
+	bool m_bProbedAlternateBand=false;
+	CBandWindow *m_AlternateBand=NULL;
+	HWND m_AlternateHost=NULL, m_AlternateView=NULL;
+	RECT m_AlternateOriginal={}, m_AlternateReserved={};
+	int m_AlternateTicks=0;
+	void ProbeAlternateBand( IShellView *pView );
+	bool LayoutAlternateBand( void );
+	void ClearAlternateBand( void );
+	static LRESULT CALLBACK AlternateHostProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData );
 	bool m_bResetStatus;
 	bool m_bForceRefresh;
 	bool m_bNoBreadcrumbs;
