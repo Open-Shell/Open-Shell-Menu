@@ -1622,6 +1622,9 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 	m_AlternateView=view;
 	m_AlternateOriginal=rc;
 	m_AlternateReserved=reserved;
+	// Reserve the toolbar row before native content layout changes become visible.
+	if (GetWindowThreadProcessId(view,NULL)==GetCurrentThreadId())
+		SetWindowSubclass(view,AlternateViewProc,(UINT_PTR)this,0);
 	::SetWindowPos(band->m_hWnd,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
 	::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
 	band->UpdateToolbar();
@@ -1630,6 +1633,8 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 
 void CExplorerBHO::ClearAlternateBand( void )
 {
+	if (IsWindow(m_AlternateView))
+		RemoveWindowSubclass(m_AlternateView,AlternateViewProc,(UINT_PTR)this);
 	if (IsWindow(m_AlternateHost))
 	{
 		KillTimer(m_AlternateHost,(UINT_PTR)this);
@@ -1672,9 +1677,66 @@ LRESULT CALLBACK CExplorerBHO::AlternateHostProc( HWND hWnd, UINT uMsg, WPARAM w
 	{
 		KillTimer(hWnd,uIdSubclass);
 		RemoveWindowSubclass(hWnd,AlternateHostProc,uIdSubclass);
-		pThis->m_AlternateHost=pThis->m_AlternateView=NULL;
+		pThis->m_AlternateHost=NULL;
 		pThis->ClearAlternateBand();
 		pThis->m_bProbedAlternateBand=false;
+	}
+	return DefSubclassProc(hWnd,uMsg,wParam,lParam);
+}
+
+LRESULT CALLBACK CExplorerBHO::AlternateViewProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData )
+{
+	CExplorerBHO *pThis=(CExplorerBHO*)uIdSubclass;
+	if (uMsg==WM_NCDESTROY)
+	{
+		RemoveWindowSubclass(hWnd,AlternateViewProc,uIdSubclass);
+		if (pThis->m_AlternateView==hWnd)
+			pThis->m_AlternateView=NULL;
+		return DefSubclassProc(hWnd,uMsg,wParam,lParam);
+	}
+	if (uMsg==WM_WINDOWPOSCHANGING)
+	{
+		LRESULT result=DefSubclassProc(hWnd,uMsg,wParam,lParam);
+		WINDOWPOS *pos=(WINDOWPOS*)lParam;
+		HWND host=pThis->m_AlternateHost;
+		if (pos && pThis->m_AlternateView==hWnd && pThis->m_AlternateBand &&
+			pThis->m_AlternateBand->IsWindow() && GetParent(hWnd)==host &&
+			!(pos->flags&SWP_NOMOVE) && pos->x==0 && pos->y==0)
+		{
+			RECT client, band, current;
+			const RECT &previous=pThis->m_AlternateReserved;
+			int height=previous.top-pThis->m_AlternateOriginal.top;
+			if (height>0 && GetClientRect(host,&client) &&
+				GetWindowRect(pThis->m_AlternateBand->m_hWnd,&band) &&
+				GetWindowRect(hWnd,&current))
+			{
+				MapWindowPoints(NULL,host,(POINT*)&band,2);
+				MapWindowPoints(NULL,host,(POINT*)&current,2);
+				// Intercept only the verified full-width layout. Keep the
+				// existing timer for initialization and other geometries.
+				if (band.left==0 && band.top==0 && band.right==client.right &&
+					band.bottom==height && previous.right==client.right)
+				{
+					if (pos->flags&SWP_NOSIZE)
+					{
+						if (EqualRect(&current,&previous))
+							pos->y=height;
+					}
+					else if (pos->cx==client.right && pos->cy>=100 &&
+						pos->cy<=client.bottom && height<=pos->cy/2)
+					{
+						RECT original={0,0,pos->cx,pos->cy};
+						RECT reserved=original;
+						reserved.top+=height;
+						pos->y=height;
+						pos->cy-=height;
+						pThis->m_AlternateOriginal=original;
+						pThis->m_AlternateReserved=reserved;
+					}
+				}
+			}
+		}
+		return result;
 	}
 	return DefSubclassProc(hWnd,uMsg,wParam,lParam);
 }

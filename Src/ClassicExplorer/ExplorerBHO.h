@@ -143,6 +143,7 @@ private:
 	bool LayoutAlternateBand( void );
 	void ClearAlternateBand( void );
 	static LRESULT CALLBACK AlternateHostProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData );
+	static LRESULT CALLBACK AlternateViewProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData );
 	bool m_bResetStatus;
 	bool m_bForceRefresh;
 	bool m_bNoBreadcrumbs;
