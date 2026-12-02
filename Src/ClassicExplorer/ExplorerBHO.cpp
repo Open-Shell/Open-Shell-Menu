@@ -1583,12 +1583,15 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 			return false;
 		RECT reserved=rc;
 		reserved.top+=height;
-		if (!SetWindowPos(view,NULL,rc.left,reserved.top,rc.right-rc.left,rc.bottom-reserved.top,SWP_NOZORDER|SWP_NOACTIVATE))
+		// Discard pixels copied while the native view overlapped the toolbar.
+		if (!SetWindowPos(view,NULL,rc.left,reserved.top,rc.right-rc.left,rc.bottom-reserved.top,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS))
 			return false;
 		m_AlternateOriginal=rc;
 		m_AlternateReserved=reserved;
 		::SetWindowPos(m_AlternateBand->m_hWnd,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
 		::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+		// Queue a repaint only after repairing the native content rectangle.
+		RedrawWindow(view,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
 		return true;
 	}
 	// Only the observed layout is supported: a direct content child spanning the tab.
@@ -1665,6 +1668,17 @@ void CExplorerBHO::ClearAlternateBand( void )
 LRESULT CALLBACK CExplorerBHO::AlternateHostProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData )
 {
 	CExplorerBHO *pThis=(CExplorerBHO*)uIdSubclass;
+	if (uMsg==WM_WINDOWPOSCHANGING && pThis->m_AlternateBand)
+	{
+		LRESULT result=DefSubclassProc(hWnd,uMsg,wParam,lParam);
+		WINDOWPOS *pos=(WINDOWPOS*)lParam;
+		RECT old;
+		// Avoid preserving a composite of the toolbar and native view on resize.
+		if (pos && !(pos->flags&SWP_NOSIZE) && GetWindowRect(hWnd,&old) &&
+			(pos->cx!=old.right-old.left || pos->cy!=old.bottom-old.top))
+			pos->flags|=SWP_NOCOPYBITS;
+		return result;
+	}
 	if (uMsg==WM_TIMER && wParam==uIdSubclass)
 	{
 		// Keep observing the tab host after initial activation. Explorer
@@ -1730,6 +1744,8 @@ LRESULT CALLBACK CExplorerBHO::AlternateViewProc( HWND hWnd, UINT uMsg, WPARAM w
 						reserved.top+=height;
 						pos->y=height;
 						pos->cy-=height;
+						if (current.right-current.left!=pos->cx || current.bottom-current.top!=pos->cy)
+							pos->flags|=SWP_NOCOPYBITS;
 						pThis->m_AlternateOriginal=original;
 						pThis->m_AlternateReserved=reserved;
 					}
