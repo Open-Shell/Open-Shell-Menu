@@ -15,6 +15,7 @@
 #include "DownloadHelper.h"
 #include "FNVHash.h"
 #include "dllmain.h"
+#include "ExplorerBand.h"
 #include <uxtheme.h>
 #include <dwmapi.h>
 #include <Ntquery.h>
@@ -1445,6 +1446,8 @@ HRESULT STDMETHODCALLTYPE CExplorerBHO::SetSite( IUnknown *pUnkSite )
 	else
 	{
 		// unhook
+		ClearAlternateBand();
+		m_bProbedAlternateBand=false;
 		GetTlsData()->bho=NULL;
 		if (m_Hook)
 			UnhookWindowsHookEx(m_Hook);
@@ -1512,6 +1515,321 @@ void CExplorerBHO::ClearComboItems( void )
 	}
 }
 
+// The ribbon Explorer on recent Windows 11 builds still has an address rebar,
+// even when Explorer no longer hosts third-party desk bands there.
+static HWND FindLegacyAddressRebar( HWND top, HWND host )
+{
+	if (GetParent(host)!=top || !FindWindowEx(top,NULL,L"UIRibbonCommandBarDock",NULL))
+		return NULL;
+	typedef LONG (WINAPI *GetVersionProc)(OSVERSIONINFOW *);
+	GetVersionProc getVersion=(GetVersionProc)GetProcAddress(GetModuleHandle(L"ntdll.dll"),"RtlGetVersion");
+	OSVERSIONINFOW version={sizeof(version)};
+	if (!getVersion || getVersion(&version)!=0 || version.dwBuildNumber<26300)
+		return NULL;
+	for (HWND worker=FindWindowEx(top,NULL,L"WorkerW",NULL);worker;worker=FindWindowEx(top,worker,L"WorkerW",NULL))
+	{
+		HWND rebar=FindWindowEx(worker,NULL,REBARCLASSNAME,NULL);
+		if (rebar && FindWindowEx(rebar,NULL,L"TravelBand",NULL))
+			return rebar;
+	}
+	return NULL;
+}
+
+// Reserve one toolbar row only after the tab host is laid out.
+void CExplorerBHO::ProbeAlternateBand( IShellView *pView )
+{
+	if (m_bProbedAlternateBand || !pView || !m_TopWindow || !m_pBrowser || !m_pWebBrowser)
+		return;
+	// Respect the existing opt-out from automatic toolbar activation.
+	if (GetSettingBool(L"NoInitialToolbar"))
+		return;
+
+	HWND view=NULL;
+	HRESULT hr=pView->GetWindow(&view);
+	if (FAILED(hr) || !IsWindow(view))
+		return;
+
+	HWND host=NULL;
+	for (HWND hwnd=view;hwnd && hwnd!=m_TopWindow;hwnd=GetParent(hwnd))
+	{
+		wchar_t name[128];
+		if (GetClassName(hwnd,name,_countof(name)) && _wcsicmp(name,L"ShellTabWindowClass")==0)
+		{
+			host=hwnd;
+			break;
+		}
+	}
+	if (!host || GetAncestor(host,GA_ROOT)!=m_TopWindow || GetWindowThreadProcessId(host,NULL)!=GetCurrentThreadId())
+		return;
+	if (FindChildWindow(m_TopWindow,REBARCLASSNAME))
+	{
+		// Limit the exception to the observed legacy ribbon layout. Never
+		// replace an existing desk band, even if it is currently hidden.
+		if (!FindLegacyAddressRebar(m_TopWindow,host) || FindChildWindow(m_TopWindow,L"OpenShell.CBandWindow"))
+			return;
+	}
+
+	m_bProbedAlternateBand=true;
+	m_AlternateHost=host;
+	if (!SetWindowSubclass(host,AlternateHostProc,(UINT_PTR)this,0))
+	{
+		m_AlternateHost=NULL;
+		return;
+	}
+	// The initial document event occurs before ShellTabWindowClass has a size.
+	m_AlternateTicks=0;
+	if (!SetTimer(host,(UINT_PTR)this,250,NULL))
+		ClearAlternateBand();
+}
+
+// The alternate band owns its row; the native rebar cannot paint its divider.
+static LRESULT CALLBACK AlternateBandDividerProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData )
+{
+	if (uMsg==WM_PAINT)
+	{
+		PAINTSTRUCT paint;
+		HDC dc=BeginPaint(hWnd,&paint);
+		RECT rc;
+		if (GetClientRect(hWnd,&rc) && rc.bottom>0)
+		{
+			rc.top=rc.bottom-1;
+			CBandWindow *band=(CBandWindow*)dwRefData;
+			HBRUSH brush=ShouldAppsUseDarkMode()?band->GetDarkBorderBrush():NULL;
+			if (!brush) brush=GetSysColorBrush(COLOR_3DSHADOW);
+			FillRect(dc,&rc,brush);
+		}
+		EndPaint(hWnd,&paint);
+		return 0;
+	}
+	if (uMsg==WM_SIZE || uMsg==WM_THEMECHANGED || uMsg==WM_SYSCOLORCHANGE || uMsg==WM_SETTINGCHANGE)
+		InvalidateRect(hWnd,NULL,FALSE);
+	if (uMsg==WM_NCDESTROY)
+		RemoveWindowSubclass(hWnd,AlternateBandDividerProc,uIdSubclass);
+	return DefSubclassProc(hWnd,uMsg,wParam,lParam);
+}
+
+bool CExplorerBHO::LayoutAlternateBand( void )
+{
+	HWND host=m_AlternateHost;
+	if (!IsWindowVisible(host))
+		return false;
+	HWND rebar=FindLegacyAddressRebar(m_TopWindow,host);
+	if (rebar)
+	{
+		// Native activation may complete after the initial document event.
+		// Yield the reserved row if a native band appears in the rebar.
+		if (FindChildWindow(rebar,L"OpenShell.CBandWindow"))
+		{
+			ClearAlternateBand();
+			return false;
+		}
+		if (!m_AlternateBand && FindChildWindow(m_TopWindow,L"OpenShell.CBandWindow"))
+			return false;
+	}
+	HWND view=FindWindowEx(host,NULL,L"DUIViewWndClassName",NULL);
+	RECT rc, client;
+	if (!IsWindowVisible(view) || !GetClientRect(host,&client) || !GetWindowRect(view,&rc))
+		return false;
+	MapWindowPoints(NULL,host,(POINT*)&rc,2);
+	// Explorer can replace the reserved rectangle during navigation or resizing.
+	// Keep the existing toolbar and reserve space again only for the known view.
+	if (m_AlternateBand)
+	{
+		if (view!=m_AlternateView || !m_AlternateBand->IsWindow())
+			return false;
+		HWND toolbar=m_AlternateBand->GetToolbar();
+		int height=m_AlternateReserved.top-m_AlternateOriginal.top;
+		if (!IsWindow(toolbar) || height<=1)
+			return false;
+		if (EqualRect(&rc,&m_AlternateReserved) && rc.right==client.right)
+			return true;
+		if (rc.top!=0 || rc.left!=0 || rc.right!=client.right || rc.bottom>client.bottom || rc.bottom<100 || height>rc.bottom/2)
+			return false;
+		RECT reserved=rc;
+		reserved.top+=height;
+		// Discard pixels copied while the native view overlapped the toolbar.
+		if (!SetWindowPos(view,NULL,rc.left,reserved.top,rc.right-rc.left,rc.bottom-reserved.top,SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS))
+			return false;
+		m_AlternateOriginal=rc;
+		m_AlternateReserved=reserved;
+		::SetWindowPos(m_AlternateBand->m_hWnd,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+		::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height-1,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+		InvalidateRect(m_AlternateBand->m_hWnd,NULL,FALSE);
+		// Queue a repaint only after repairing the native content rectangle.
+		RedrawWindow(view,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+		return true;
+	}
+	// Only the observed layout is supported: a direct content child spanning the tab.
+	if (rc.top!=0 || rc.left!=0 || rc.right!=client.right || rc.bottom>client.bottom || rc.bottom<100)
+		return false;
+
+	CBandWindow *band=new CBandWindow;
+	band->SetBrowsers(m_pBrowser,m_pWebBrowser);
+	band->Create(host,NULL,NULL,WS_CHILD|WS_CLIPSIBLINGS|WS_CLIPCHILDREN);
+	HWND toolbar=band->GetToolbar();
+	RECT item={};
+	int count=IsWindow(toolbar)?(int)::SendMessage(toolbar,TB_BUTTONCOUNT,0,0):0;
+	if (!band->IsWindow() || count<=0 || !::SendMessage(toolbar,TB_GETITEMRECT,count-1,(LPARAM)&item) || item.bottom<=0 || item.bottom>=rc.bottom/2)
+	{
+		if (band->IsWindow()) band->DestroyWindow();
+		band->Clear();
+		delete band;
+		return false;
+	}
+	if (!SetWindowSubclass(band->m_hWnd,AlternateBandDividerProc,0,(DWORD_PTR)band))
+	{
+		band->DestroyWindow();
+		band->Clear();
+		delete band;
+		return false;
+	}
+	int height=item.bottom+1;
+	RECT reserved=rc;
+	reserved.top+=height;
+	if (!SetWindowPos(view,NULL,rc.left,reserved.top,rc.right-rc.left,rc.bottom-reserved.top,SWP_NOZORDER|SWP_NOACTIVATE))
+	{
+		band->DestroyWindow();
+		band->Clear();
+		delete band;
+		return false;
+	}
+	m_AlternateBand=band;
+	m_AlternateView=view;
+	m_AlternateOriginal=rc;
+	m_AlternateReserved=reserved;
+	// Reserve the toolbar row before native content layout changes become visible.
+	if (GetWindowThreadProcessId(view,NULL)==GetCurrentThreadId())
+		SetWindowSubclass(view,AlternateViewProc,(UINT_PTR)this,0);
+	::SetWindowPos(band->m_hWnd,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+	::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height-1,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+	InvalidateRect(band->m_hWnd,NULL,FALSE);
+	band->UpdateToolbar();
+	return true;
+}
+
+void CExplorerBHO::ClearAlternateBand( void )
+{
+	if (IsWindow(m_AlternateView))
+		RemoveWindowSubclass(m_AlternateView,AlternateViewProc,(UINT_PTR)this);
+	if (IsWindow(m_AlternateHost))
+	{
+		KillTimer(m_AlternateHost,(UINT_PTR)this);
+		RemoveWindowSubclass(m_AlternateHost,AlternateHostProc,(UINT_PTR)this);
+	}
+	if (m_AlternateBand)
+	{
+		CBandWindow *band=m_AlternateBand;
+		m_AlternateBand=NULL;
+		if (band->IsWindow()) band->DestroyWindow();
+		band->Clear();
+		delete band;
+	}
+	// Restore only if Explorer has not already changed the layout.
+	RECT rc;
+	if (IsWindow(m_AlternateHost) && IsWindow(m_AlternateView) && GetParent(m_AlternateView)==m_AlternateHost && GetWindowRect(m_AlternateView,&rc))
+	{
+		MapWindowPoints(NULL,m_AlternateHost,(POINT*)&rc,2);
+		if (EqualRect(&rc,&m_AlternateReserved))
+		{
+			const RECT &old=m_AlternateOriginal;
+			SetWindowPos(m_AlternateView,NULL,old.left,old.top,old.right-old.left,old.bottom-old.top,SWP_NOZORDER|SWP_NOACTIVATE);
+		}
+	}
+	m_AlternateHost=m_AlternateView=NULL;
+}
+
+LRESULT CALLBACK CExplorerBHO::AlternateHostProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData )
+{
+	CExplorerBHO *pThis=(CExplorerBHO*)uIdSubclass;
+	if (uMsg==WM_WINDOWPOSCHANGING && pThis->m_AlternateBand)
+	{
+		LRESULT result=DefSubclassProc(hWnd,uMsg,wParam,lParam);
+		WINDOWPOS *pos=(WINDOWPOS*)lParam;
+		RECT old;
+		// Avoid preserving a composite of the toolbar and native view on resize.
+		if (pos && !(pos->flags&SWP_NOSIZE) && GetWindowRect(hWnd,&old) &&
+			(pos->cx!=old.right-old.left || pos->cy!=old.bottom-old.top))
+			pos->flags|=SWP_NOCOPYBITS;
+		return result;
+	}
+	if (uMsg==WM_TIMER && wParam==uIdSubclass)
+	{
+		// Keep observing the tab host after initial activation. Explorer
+		// may reset its content rectangle asynchronously after WM_SIZE.
+		if (!pThis->LayoutAlternateBand() && !pThis->m_AlternateBand && ++pThis->m_AlternateTicks>=40)
+			KillTimer(hWnd,uIdSubclass);
+		return 0;
+	}
+	if (uMsg==WM_NCDESTROY)
+	{
+		KillTimer(hWnd,uIdSubclass);
+		RemoveWindowSubclass(hWnd,AlternateHostProc,uIdSubclass);
+		pThis->m_AlternateHost=NULL;
+		pThis->ClearAlternateBand();
+		pThis->m_bProbedAlternateBand=false;
+	}
+	return DefSubclassProc(hWnd,uMsg,wParam,lParam);
+}
+
+LRESULT CALLBACK CExplorerBHO::AlternateViewProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData )
+{
+	CExplorerBHO *pThis=(CExplorerBHO*)uIdSubclass;
+	if (uMsg==WM_NCDESTROY)
+	{
+		RemoveWindowSubclass(hWnd,AlternateViewProc,uIdSubclass);
+		if (pThis->m_AlternateView==hWnd)
+			pThis->m_AlternateView=NULL;
+		return DefSubclassProc(hWnd,uMsg,wParam,lParam);
+	}
+	if (uMsg==WM_WINDOWPOSCHANGING)
+	{
+		LRESULT result=DefSubclassProc(hWnd,uMsg,wParam,lParam);
+		WINDOWPOS *pos=(WINDOWPOS*)lParam;
+		HWND host=pThis->m_AlternateHost;
+		if (pos && pThis->m_AlternateView==hWnd && pThis->m_AlternateBand &&
+			pThis->m_AlternateBand->IsWindow() && GetParent(hWnd)==host &&
+			!(pos->flags&SWP_NOMOVE) && pos->x==0 && pos->y==0)
+		{
+			RECT client, band, current;
+			const RECT &previous=pThis->m_AlternateReserved;
+			int height=previous.top-pThis->m_AlternateOriginal.top;
+			if (height>0 && GetClientRect(host,&client) &&
+				GetWindowRect(pThis->m_AlternateBand->m_hWnd,&band) &&
+				GetWindowRect(hWnd,&current))
+			{
+				MapWindowPoints(NULL,host,(POINT*)&band,2);
+				MapWindowPoints(NULL,host,(POINT*)&current,2);
+				// Intercept only the verified full-width layout. Keep the
+				// existing timer for initialization and other geometries.
+				if (band.left==0 && band.top==0 && band.right==client.right &&
+					band.bottom==height && previous.right==client.right)
+				{
+					if (pos->flags&SWP_NOSIZE)
+					{
+						if (EqualRect(&current,&previous))
+							pos->y=height;
+					}
+					else if (pos->cx==client.right && pos->cy>=100 &&
+						pos->cy<=client.bottom && height<=pos->cy/2)
+					{
+						RECT original={0,0,pos->cx,pos->cy};
+						RECT reserved=original;
+						reserved.top+=height;
+						pos->y=height;
+						pos->cy-=height;
+						if (current.right-current.left!=pos->cx || current.bottom-current.top!=pos->cy)
+							pos->flags|=SWP_NOCOPYBITS;
+						pThis->m_AlternateOriginal=original;
+						pThis->m_AlternateReserved=reserved;
+					}
+				}
+			}
+		}
+		return result;
+	}
+	return DefSubclassProc(hWnd,uMsg,wParam,lParam);
+}
+
 STDMETHODIMP CExplorerBHO::OnDocumentComplete( IDispatch *pDisp, VARIANT *URL )
 {
 	// this is called when the current folder changes. disable the Up button if this is the desktop folder
@@ -1542,6 +1860,9 @@ STDMETHODIMP CExplorerBHO::OnDocumentComplete( IDispatch *pDisp, VARIANT *URL )
 		m_pBrowser->QueryActiveShellView(&pView);
 		if (pView)
 		{
+			ProbeAlternateBand(pView);
+			if (m_AlternateBand && m_AlternateBand->IsWindow())
+				m_AlternateBand->UpdateToolbar();
 			CComQIPtr<IFolderView> pFolderView(pView);
 			if (pFolderView)
 			{
@@ -1662,6 +1983,18 @@ STDMETHODIMP CExplorerBHO::OnDocumentComplete( IDispatch *pDisp, VARIANT *URL )
 		SendMessage(m_Status8,SB_SETTEXT,PART_ZONE,(LPARAM)text);
 		SendMessage(m_Status8,SB_SETICON,PART_ZONE,(LPARAM)hIcon);
 
+	}
+	return S_OK;
+}
+
+STDMETHODIMP CExplorerBHO::OnCommandStateChange( long Command, VARIANT_BOOL Enable )
+{
+	if (m_AlternateBand && m_AlternateBand->IsWindow())
+	{
+		if (Command==CSC_NAVIGATEFORWARD)
+			m_AlternateBand->EnableButton(CBandWindow::ID_GOFORWARD,Enable?true:false);
+		if (Command==CSC_NAVIGATEBACK)
+			m_AlternateBand->EnableButton(CBandWindow::ID_GOBACK,Enable?true:false);
 	}
 	return S_OK;
 }
