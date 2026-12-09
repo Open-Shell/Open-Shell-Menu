@@ -1515,6 +1515,26 @@ void CExplorerBHO::ClearComboItems( void )
 	}
 }
 
+// The ribbon Explorer on recent Windows 11 builds still has an address rebar,
+// even when Explorer no longer hosts third-party desk bands there.
+static HWND FindLegacyAddressRebar( HWND top, HWND host )
+{
+	if (GetParent(host)!=top || !FindWindowEx(top,NULL,L"UIRibbonCommandBarDock",NULL))
+		return NULL;
+	typedef LONG (WINAPI *GetVersionProc)(OSVERSIONINFOW *);
+	GetVersionProc getVersion=(GetVersionProc)GetProcAddress(GetModuleHandle(L"ntdll.dll"),"RtlGetVersion");
+	OSVERSIONINFOW version={sizeof(version)};
+	if (!getVersion || getVersion(&version)!=0 || version.dwBuildNumber<26300)
+		return NULL;
+	for (HWND worker=FindWindowEx(top,NULL,L"WorkerW",NULL);worker;worker=FindWindowEx(top,worker,L"WorkerW",NULL))
+	{
+		HWND rebar=FindWindowEx(worker,NULL,REBARCLASSNAME,NULL);
+		if (rebar && FindWindowEx(rebar,NULL,L"TravelBand",NULL))
+			return rebar;
+	}
+	return NULL;
+}
+
 // Reserve one toolbar row only after the tab host is laid out.
 void CExplorerBHO::ProbeAlternateBand( IShellView *pView )
 {
@@ -1542,7 +1562,12 @@ void CExplorerBHO::ProbeAlternateBand( IShellView *pView )
 	if (!host || GetAncestor(host,GA_ROOT)!=m_TopWindow || GetWindowThreadProcessId(host,NULL)!=GetCurrentThreadId())
 		return;
 	if (FindChildWindow(m_TopWindow,REBARCLASSNAME))
-		return;
+	{
+		// Limit the exception to the observed legacy ribbon layout. Never
+		// replace an existing desk band, even if it is currently hidden.
+		if (!FindLegacyAddressRebar(m_TopWindow,host) || FindChildWindow(m_TopWindow,L"OpenShell.CBandWindow"))
+			return;
+	}
 
 	m_bProbedAlternateBand=true;
 	m_AlternateHost=host;
@@ -1562,6 +1587,19 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 	HWND host=m_AlternateHost;
 	if (!IsWindowVisible(host))
 		return false;
+	HWND rebar=FindLegacyAddressRebar(m_TopWindow,host);
+	if (rebar)
+	{
+		// Native activation may complete after the initial document event.
+		// Yield the reserved row if a native band appears in the rebar.
+		if (FindChildWindow(rebar,L"OpenShell.CBandWindow"))
+		{
+			ClearAlternateBand();
+			return false;
+		}
+		if (!m_AlternateBand && FindChildWindow(m_TopWindow,L"OpenShell.CBandWindow"))
+			return false;
+	}
 	HWND view=FindWindowEx(host,NULL,L"DUIViewWndClassName",NULL);
 	RECT rc, client;
 	if (!IsWindowVisible(view) || !GetClientRect(host,&client) || !GetWindowRect(view,&rc))
