@@ -1582,6 +1582,32 @@ void CExplorerBHO::ProbeAlternateBand( IShellView *pView )
 		ClearAlternateBand();
 }
 
+// The alternate band owns its row; the native rebar cannot paint its divider.
+static LRESULT CALLBACK AlternateBandDividerProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData )
+{
+	if (uMsg==WM_PAINT)
+	{
+		PAINTSTRUCT paint;
+		HDC dc=BeginPaint(hWnd,&paint);
+		RECT rc;
+		if (GetClientRect(hWnd,&rc) && rc.bottom>0)
+		{
+			rc.top=rc.bottom-1;
+			CBandWindow *band=(CBandWindow*)dwRefData;
+			HBRUSH brush=ShouldAppsUseDarkMode()?band->GetDarkBorderBrush():NULL;
+			if (!brush) brush=GetSysColorBrush(COLOR_3DSHADOW);
+			FillRect(dc,&rc,brush);
+		}
+		EndPaint(hWnd,&paint);
+		return 0;
+	}
+	if (uMsg==WM_SIZE || uMsg==WM_THEMECHANGED || uMsg==WM_SYSCOLORCHANGE || uMsg==WM_SETTINGCHANGE)
+		InvalidateRect(hWnd,NULL,FALSE);
+	if (uMsg==WM_NCDESTROY)
+		RemoveWindowSubclass(hWnd,AlternateBandDividerProc,uIdSubclass);
+	return DefSubclassProc(hWnd,uMsg,wParam,lParam);
+}
+
 bool CExplorerBHO::LayoutAlternateBand( void )
 {
 	HWND host=m_AlternateHost;
@@ -1613,7 +1639,7 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 			return false;
 		HWND toolbar=m_AlternateBand->GetToolbar();
 		int height=m_AlternateReserved.top-m_AlternateOriginal.top;
-		if (!IsWindow(toolbar) || height<=0)
+		if (!IsWindow(toolbar) || height<=1)
 			return false;
 		if (EqualRect(&rc,&m_AlternateReserved) && rc.right==client.right)
 			return true;
@@ -1627,7 +1653,8 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 		m_AlternateOriginal=rc;
 		m_AlternateReserved=reserved;
 		::SetWindowPos(m_AlternateBand->m_hWnd,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
-		::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+		::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height-1,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+		InvalidateRect(m_AlternateBand->m_hWnd,NULL,FALSE);
 		// Queue a repaint only after repairing the native content rectangle.
 		RedrawWindow(view,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
 		return true;
@@ -1638,18 +1665,25 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 
 	CBandWindow *band=new CBandWindow;
 	band->SetBrowsers(m_pBrowser,m_pWebBrowser);
-	band->Create(host,NULL,NULL,WS_CHILD|WS_CLIPSIBLINGS);
+	band->Create(host,NULL,NULL,WS_CHILD|WS_CLIPSIBLINGS|WS_CLIPCHILDREN);
 	HWND toolbar=band->GetToolbar();
 	RECT item={};
 	int count=IsWindow(toolbar)?(int)::SendMessage(toolbar,TB_BUTTONCOUNT,0,0):0;
-	if (!band->IsWindow() || count<=0 || !::SendMessage(toolbar,TB_GETITEMRECT,count-1,(LPARAM)&item) || item.bottom<=0 || item.bottom>rc.bottom/2)
+	if (!band->IsWindow() || count<=0 || !::SendMessage(toolbar,TB_GETITEMRECT,count-1,(LPARAM)&item) || item.bottom<=0 || item.bottom>=rc.bottom/2)
 	{
 		if (band->IsWindow()) band->DestroyWindow();
 		band->Clear();
 		delete band;
 		return false;
 	}
-	int height=item.bottom;
+	if (!SetWindowSubclass(band->m_hWnd,AlternateBandDividerProc,0,(DWORD_PTR)band))
+	{
+		band->DestroyWindow();
+		band->Clear();
+		delete band;
+		return false;
+	}
+	int height=item.bottom+1;
 	RECT reserved=rc;
 	reserved.top+=height;
 	if (!SetWindowPos(view,NULL,rc.left,reserved.top,rc.right-rc.left,rc.bottom-reserved.top,SWP_NOZORDER|SWP_NOACTIVATE))
@@ -1667,7 +1701,8 @@ bool CExplorerBHO::LayoutAlternateBand( void )
 	if (GetWindowThreadProcessId(view,NULL)==GetCurrentThreadId())
 		SetWindowSubclass(view,AlternateViewProc,(UINT_PTR)this,0);
 	::SetWindowPos(band->m_hWnd,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
-	::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+	::SetWindowPos(toolbar,HWND_TOP,0,0,rc.right,height-1,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+	InvalidateRect(band->m_hWnd,NULL,FALSE);
 	band->UpdateToolbar();
 	return true;
 }
