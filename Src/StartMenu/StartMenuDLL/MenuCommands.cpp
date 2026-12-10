@@ -18,6 +18,7 @@
 #include "ResourceHelper.h"
 #include "MetroLinkManager.h"
 #include "ProgramsTree.h"
+#include "RecentDocumentLocation.h"
 #include "resource.h"
 #include <WtsApi32.h>
 #include <PowrProf.h>
@@ -3178,7 +3179,11 @@ void CMenuContainer::ActivateItem( int index, TActivateType type, const POINT *p
 				// Use the shell API on a worker STA for that operation, without passing
 				// the apartment-bound IContextMenu interface to another thread.
 				if (verb.CompareNoCase(L"opencontaining") == 0)
-					hr = SHOpenFolderAndSelectItemsSafe(pItemPidl1, 0, NULL, 0);
+				{
+					CAbsolutePidl target;
+					target.Attach(GetRecentDocumentTarget(pItemPidl1,(m_Options&CONTAINER_DOCUMENTS)!=0));
+					hr = SHOpenFolderAndSelectItemsSafe(target?(PCIDLIST_ABSOLUTE)target:(PCIDLIST_ABSOLUTE)pItemPidl1, 0, NULL, 0);
+				}
 				else
 					hr = pInvokeMenu->InvokeCommand((LPCMINVOKECOMMANDINFO)&info);
 				LOG_MENU(LOG_EXECUTE,L"Invoke command, ptr=%p, res=%d",this,hr);
