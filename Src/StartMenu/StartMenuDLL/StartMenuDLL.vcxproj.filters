@@ -104,6 +104,9 @@
     <ClInclude Include="MenuContainer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="RecentDocumentLocation.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="MetroLinkManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
