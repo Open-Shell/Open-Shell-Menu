@@ -20,9 +20,27 @@
     <Text Include="SkinDescriptionSilver.txt">
       <Filter>Source Files</Filter>
     </Text>
+    <Text Include="SkinDescriptionRoyale.txt">
+      <Filter>Source Files</Filter>
+    </Text>
+    <Text Include="SkinDescriptionNoir.txt">
+      <Filter>Source Files</Filter>
+    </Text>
+    <Text Include="SkinDescriptionZune.txt">
+      <Filter>Source Files</Filter>
+    </Text>
+    <Text Include="SkinDescription2003Silver.txt">
+      <Filter>Source Files</Filter>
+    </Text>
   </ItemGroup>
   <ItemGroup>
     <Image Include="arrow.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap1_2003silver.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap1_2003silver2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="main_bitmap1_blue.bmp">
@@ -31,10 +49,22 @@
     <Image Include="main_bitmap1_blue2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
+    <Image Include="main_bitmap1_noir.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap1_noir2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
     <Image Include="main_bitmap1_olive.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="main_bitmap1_olive2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap1_royale.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap1_royale2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="main_bitmap1_silver.bmp">
@@ -43,10 +73,28 @@
     <Image Include="main_bitmap1_silver2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
+    <Image Include="main_bitmap1_zune.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap1_zune2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap_2003silver.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap_2003silver2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
     <Image Include="main_bitmap_blue.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="main_bitmap_blue2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap_noir.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap_noir2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="main_bitmap_olive.bmp">
@@ -55,10 +103,28 @@
     <Image Include="main_bitmap_olive2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
+    <Image Include="main_bitmap_royale.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap_royale2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
     <Image Include="main_bitmap_silver.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="main_bitmap_silver2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap_zune.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="main_bitmap_zune2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="separator_2003silver.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="separator_2003silver2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="separator_blue.bmp">
@@ -67,10 +133,22 @@
     <Image Include="separator_blue2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
+    <Image Include="separator_noir.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="separator_noir2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
     <Image Include="separator_olive.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="separator_olive2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="separator_royale.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="separator_royale2.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="separator_silver.bmp">
@@ -85,13 +163,31 @@
     <Image Include="separator_submenuV.bmp">
       <Filter>Resource Files</Filter>
     </Image>
+    <Image Include="separator_zune.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="separator_zune2.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="submenu_2003silver.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
     <Image Include="submenu_blue.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="submenu_noir.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="submenu_olive.bmp">
       <Filter>Resource Files</Filter>
     </Image>
+    <Image Include="submenu_royale.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
     <Image Include="submenu_silver.bmp">
+      <Filter>Resource Files</Filter>
+    </Image>
+    <Image Include="submenu_zune.bmp">
       <Filter>Resource Files</Filter>
     </Image>
     <Image Include="user_bitmap.bmp">

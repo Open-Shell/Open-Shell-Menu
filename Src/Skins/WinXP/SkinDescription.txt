@@ -13,6 +13,10 @@ Version=2
 Variation1=1,#7020
 Variation2=2,#7021
 Variation3=3,#7022
+Variation4=4,"Royale"
+Variation5=5,"Royale Noir"
+Variation6=6,"Zune"
+Variation7=7,"Server 2003 Silver"
 
 ;MAIN BITMAP SECTION - describes the background of the main menu
 
