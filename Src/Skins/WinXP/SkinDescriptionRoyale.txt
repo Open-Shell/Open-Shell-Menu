@@ -1,0 +1,25 @@
+Main_bitmap=26
+Main_selection=#335EA8
+Main_text_color=#000000,#FFFFFF,#7F7F7F,#7F7F7F
+Main_separator=30
+Main2_separator=31
+
+Submenu_bitmap=28
+Submenu_selection=#335EA8
+Submenu_text_color=#000000,#FFFFFF,#7F7F7F,#FFFFFF
+Submenu_separator_text_color=#1952A8,#FFFFFF
+Submenu_separator_split_color=#1952A8,#FFFFFF
+
+[USER_IMAGE OR USER_NAME]
+Main_bitmap=27
+
+[USER_NAME]
+User_glow_color=#0A398C
+User_glow_size=3
+
+[NOT TWO_COLUMNS]
+Main_bitmap=29
+Main_separator=31
+
+[NOT TWO_COLUMNS AND (USER_IMAGE OR USER_NAME)]
+Main_bitmap=32
