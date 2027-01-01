@@ -1333,6 +1333,8 @@ END
 
 STRINGTABLE 
 BEGIN
+    IDS_TASK_EMOJI          "Color emojis"
+    IDS_TASK_EMOJI_TIP      "When this is checked, the emojis in the names of the windows are drawn in color on the taskbar"
     IDS_OPEN_TRUE_PATH      "Open pinned folders to their true path"
     IDS_OPEN_TRUE_PATH_TIP  "When this is checked, pinned folders will open to their true path instead of the path to their shortcut in the Pinned Programs folder"
     IDS_PINNED_PATH         "Pinned folder path"

@@ -13,6 +13,7 @@
 #include "SettingsUI.h"
 #include "ResourceHelper.h"
 #include "LogManager.h"
+#include "ColorEmoji.h"
 #include "TouchHelper.h"
 #include "IatHookHelper.h"
 #include "dllmain.h"
@@ -761,6 +762,21 @@ void RedrawTaskbars( void )
 {
 	for (id_taskbar_map::const_iterator it=g_TaskbarInfos.begin();it!=g_TaskbarInfos.end();++it)
 		InvalidateRect(it->second.taskBar,NULL,TRUE);
+}
+
+void RedrawTaskbarButtons( void )
+{
+	for (const wchar_t *className : {L"Shell_TrayWnd",L"Shell_SecondaryTrayWnd"})
+	{
+		HWND hwnd=NULL;
+		while ((hwnd=FindWindowEx(NULL,hwnd,className,NULL))!=NULL)
+		{
+			DWORD process=0;
+			GetWindowThreadProcessId(hwnd,&process);
+			if (process==GetCurrentProcessId())
+				RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ALLCHILDREN);
+		}
+	}
 }
 
 static CComPtr<IAppVisibility> g_pAppVisibility;
@@ -2853,6 +2869,7 @@ static HRESULT STDAPICALLTYPE DrawThemeText2( HTHEME hTheme, HDC hdc, int iPartI
 // taskbar text
 static HRESULT STDAPICALLTYPE DrawThemeTextEx2( HTHEME hTheme, HDC hdc, int iPartId, int iStateId, LPCWSTR pszText, int iCharCount, DWORD dwFlags, LPRECT pRect, const DTTOPTS *pOptions )
 {
+	DTTOPTS options;
 	if ((g_CurrentTaskList || g_CurrentTaskbarPart) && GetCurrentThreadId()==g_TaskbarThreadId && GetSettingBool(L"CustomTaskbar"))
 	{
 		bool bDef;
@@ -2860,11 +2877,17 @@ static HRESULT STDAPICALLTYPE DrawThemeTextEx2( HTHEME hTheme, HDC hdc, int iPar
 		if (!bDef)
 		{
 			// change the color dor the taskbar buttons
-			DTTOPTS options=*pOptions;
+			options=*pOptions;
 			options.dwFlags|=DTT_TEXTCOLOR;
 			options.crText=color;
-			return DrawThemeTextEx(hTheme,hdc,iPartId,iStateId,pszText,iCharCount,dwFlags,pRect,&options);
+			pOptions=&options;
 		}
+	}
+	// the system draws the emojis in the color of the text
+	if (GetCurrentThreadId()==g_TaskbarThreadId && MayContainEmoji(pszText,iCharCount) && GetSettingBool(L"TaskbarColorEmoji"))
+	{
+		if (DrawColorEmojiText(hTheme,hdc,iPartId,iStateId,pszText,iCharCount,dwFlags,pRect,pOptions))
+			return S_OK;
 	}
 	return DrawThemeTextEx(hTheme,hdc,iPartId,iStateId,pszText,iCharCount,dwFlags,pRect,pOptions);
 }
@@ -3070,7 +3093,18 @@ static void InitStartMenuDLL( void )
 			g_SetWindowCompositionAttributeHook=SetIatHook(module,"user32.dll","SetWindowCompositionAttribute",SetWindowCompositionAttribute2);
 	}
 
+	// the color emojis don't need a custom taskbar. the Windows 11 taskbar already has them
+	if (!g_DrawThemeTextExHook && GetWinVersion()>=WIN_VER_WIN10 && !GetModuleHandle(L"taskbar.dll") && IsAppThemed())
+	{
+		HMODULE module=GetModuleHandleByPrefix(L"ep_taskbar"); // ExplorerPatcher
+		if (!module)
+			module=GetModuleHandle(NULL);
+		g_DrawThemeTextExHook=SetIatHook(module,"uxtheme.dll","DrawThemeTextEx",DrawThemeTextEx2);
+	}
+
 	g_TaskbarThreadId=GetCurrentThreadId();
+	if (g_DrawThemeTextExHook)
+		RedrawTaskbarButtons(); // show the color emojis right away
 	g_bTrimHooks=GetWinVersion()==WIN_VER_WIN7 && (GetSettingInt(L"CompatibilityFixes")&COMPATIBILITY_TRIM_HOOKS);
 	InitManagers(false);
 	int level=GetSettingInt(L"CrashDump");
@@ -3318,6 +3352,8 @@ static void CleanStartMenuDLL( void )
 	g_DrawThemeTextHook=NULL;
 	ClearIatHook(g_DrawThemeTextExHook);
 	g_DrawThemeTextExHook=NULL;
+	ReleaseColorEmojis();
+	RedrawTaskbarButtons();
 	ClearIatHook(g_DrawThemeTextCtlHook);
 	g_DrawThemeTextCtlHook=NULL;
 	ClearIatHook(g_SetWindowCompositionAttributeHook);
