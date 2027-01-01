@@ -118,6 +118,7 @@ void EnableHotkeys( THotkeys enable );
 bool PointAroundStartButton( size_t taskbarId, const CPoint &pt=CPoint(GetMessagePos()) );
 void ResetHotCorners( void );
 void RedrawTaskbars( void );
+void RedrawTaskbarButtons( void ); // like RedrawTaskbars, but for the child windows too
 
 enum TUpdateTaskbar
 {

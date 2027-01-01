@@ -4473,6 +4473,7 @@ CSetting g_Settings[]={
 	{L"StartButtonText",CSetting::TYPE_STRING,IDS_BUTTON_TEXT,IDS_BUTTON_TEXT_TIP,L"$Menu.Start",0,L"#StartButtonType=1",L"ClasicButton"},
 
 {L"Taskbar",CSetting::TYPE_GROUP,IDS_TASKBAR_SETTINGS,0,0,CSetting::FLAG_BASIC},
+	{L"TaskbarColorEmoji",CSetting::TYPE_BOOL,IDS_TASK_EMOJI,IDS_TASK_EMOJI_TIP,1,CSetting::FLAG_CALLBACK},
 	{L"CustomTaskbar",CSetting::TYPE_BOOL,IDS_TASK_CUSTOM,IDS_TASK_CUSTOM_TIP,0,CSetting::FLAG_CALLBACK},
 	{L"TaskbarLook",CSetting::TYPE_INT,IDS_TASK_LOOK,IDS_TASK_LOOK_TIP,1,CSetting::FLAG_CALLBACK,L"CustomTaskbar",L"CustomTaskbar"},
 		{L"Opaque",CSetting::TYPE_RADIO,IDS_TASK_OPAQUE,IDS_TASK_OPAQUE_TIP},
@@ -4973,6 +4974,7 @@ void UpdateSettings( void )
 		HideSetting(L"GlassOpacity",true);
 		UpdateSetting(L"EnableGlass",CComVariant(1),false); HideSetting(L"EnableGlass",true);
 		UpdateSetting(L"TaskbarOpacity",CComVariant(GetWinVersion()<=WIN_VER_WIN7?DEFAULT_TASK_OPACITY7:DEFAULT_TASK_OPACITY8),false);
+		UpdateSetting(L"TaskbarColorEmoji",CComVariant(0),false); HideSetting(L"TaskbarColorEmoji",true);
 		if (GetWinVersion()>WIN_VER_WIN7)
 		{
 			int color=GetSystemGlassColor8();
@@ -5238,6 +5240,7 @@ void ClosingSettings( HWND hWnd, int flags, int command )
 	UpdateButtons(false);
 	ResetHotCorners();
 	RedrawTaskbars();
+	RedrawTaskbarButtons();
 }
 
 void SettingChangedCallback( const CSetting *pSetting )
@@ -5254,6 +5257,10 @@ void SettingChangedCallback( const CSetting *pSetting )
 		UpdateTaskBars(TASKBAR_UPDATE_TEXTURE);
 		g_bTaskbarsChanged=true;
 		g_bTaskbarsUpdated=true;
+	}
+	else if (wcscmp(pSetting->name,L"TaskbarColorEmoji")==0)
+	{
+		RedrawTaskbarButtons();
 	}
 /* not sure if I want to ever show the AeroGlass option
 	if (wcscmp(pSetting->name,L"AeroGlass")==0)

@@ -69,6 +69,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Accessibility.cpp" />
+    <ClCompile Include="ColorEmoji.cpp" />
     <ClCompile Include="StartButton.cpp" />
     <ClCompile Include="StartMenuDLL.cpp" />
     <ClCompile Include="CustomMenu.cpp" />
@@ -92,6 +93,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Accessibility.h" />
+    <ClInclude Include="ColorEmoji.h" />
     <ClInclude Include="StartButton.h" />
     <ClInclude Include="StartMenuDLL.h" />
     <ClInclude Include="CustomMenu.h" />
